@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(railway up:*)",
+      "Bash(railway status:*)",
+      "Bash(railway service:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

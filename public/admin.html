@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🎅 Juleshots Mystery Shot - Nisseboss Admin</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Rye&family=Mountains+of+Christmas:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    .western-font {
+      font-family: 'Rye', cursive;
+    }
+    .christmas-font {
+      font-family: 'Mountains of Christmas', cursive;
+    }
+    .western-bg {
+      background:
+        linear-gradient(to bottom, #8B4513 0%, #D2691E 50%, #CD853F 100%),
+        repeating-linear-gradient(90deg, transparent, transparent 10px, rgba(0,0,0,0.1) 10px, rgba(0,0,0,0.1) 20px);
+    }
+    .christmas-bg {
+      background:
+        linear-gradient(to bottom, #0F5132 0%, #146B3A 50%, #1A7A42 100%),
+        repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(255,255,255,0.03) 10px, rgba(255,255,255,0.03) 20px);
+    }
+  </style>
+</head>
+<body class="western-bg min-h-screen p-4">
+  <div id="root"></div>
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    function App() {
+      const [authenticated, setAuthenticated] = useState(false);
+      const [token, setToken] = useState('');
+      const [options, setOptions] = useState({ people: [], shotTypes: [] });
+      const [queue, setQueue] = useState([]);
+      const [activeShot, setActiveShot] = useState(null);
+      const [vippsString, setVippsString] = useState('');
+      const [newPersonName, setNewPersonName] = useState('');
+      const [newShotType, setNewShotType] = useState('');
+      const [newVippsString, setNewVippsString] = useState('');
+      const [loading, setLoading] = useState(false);
+      const [history, setHistory] = useState([]);
+      const [showHistory, setShowHistory] = useState(false);
+      const [activeTheme, setActiveTheme] = useState('christmas');
+
+      // Theme configuration
+      const THEMES = {
+        western: {
+          loginTitle: '⭐ Sheriff Innlogging ⭐',
+          loginButton: '🤠 Logg inn',
+          loginPlaceholder: 'Skriv inn sheriff token',
+          backLink: '← Tilbake til saloon',
+          mainTitle: '⭐ Sheriff Control Panel ⭐',
+          homeLink: '🏠 Saloon',
+          addPeopleTitle: '🤠 Legg til Cowboys',
+          peopleLabel: '🤠 Nåværende cowboys:',
+          fontClass: 'western-font',
+          bgClass: 'western-bg',
+          cardBg: 'bg-amber-950/60',
+          cardBorder: 'border-amber-700',
+          textPrimary: 'text-amber-100',
+          textSecondary: 'text-amber-200',
+          textWhite: 'text-white',
+          inputBg: 'bg-amber-950/60',
+          inputBorder: 'border-amber-700'
+        },
+        christmas: {
+          loginTitle: '🎄 Nisseboss Innlogging 🎅',
+          loginButton: '🎅 Logg inn',
+          loginPlaceholder: 'Skriv inn nisseboss token',
+          backLink: '← Tilbake til julestua',
+          mainTitle: '🎄 Nisseboss Kontrollpanel 🎅',
+          homeLink: '🏠 Julestua',
+          addPeopleTitle: '🎅 Legg til Julenisser',
+          peopleLabel: '🎅 Nåværende julenisser:',
+          fontClass: 'christmas-font',
+          bgClass: 'christmas-bg',
+          cardBg: 'bg-green-950/60',
+          cardBorder: 'border-red-700',
+          textPrimary: 'text-white',
+          textSecondary: 'text-green-100',
+          textWhite: 'text-white',
+          inputBg: 'bg-green-900/60',
+          inputBorder: 'border-red-700'
+        }
+      };
+
+      const t = THEMES[activeTheme];
+
+      useEffect(() => {
+        const savedToken = localStorage.getItem('adminToken');
+        if (savedToken) {
+          setToken(savedToken);
+          setAuthenticated(true);
+          loadData();
+        }
+      }, []);
+
+      // Update body background when theme changes
+      useEffect(() => {
+        document.body.className = `${t.bgClass} min-h-screen p-4`;
+      }, [activeTheme]);
+
+      const loadData = async () => {
+        const response = await fetch('/api/initial');
+        const data = await response.json();
+
+        const people = data.options.filter(o => o.type === 'person');
+        const shotTypes = data.options.filter(o => o.type === 'shotType');
+        setOptions({ people, shotTypes });
+        setQueue(data.queue);
+        setVippsString(data.vippsString);
+        setNewVippsString(data.vippsString);
+        setActiveTheme(data.activeTheme || 'christmas');
+
+        // Check for active shot
+        // The active shot won't be in the queue, so we need to get it separately
+        // For now, we'll just show queue
+      };
+
+      const handleLogin = (e) => {
+        e.preventDefault();
+        localStorage.setItem('adminToken', token);
+        setAuthenticated(true);
+        loadData();
+      };
+
+      const handleLogout = () => {
+        localStorage.removeItem('adminToken');
+        setAuthenticated(false);
+        setToken('');
+      };
+
+      const handleAddPerson = async (e) => {
+        e.preventDefault();
+        if (!newPersonName.trim()) return;
+
+        setLoading(true);
+        try {
+          // Split by comma and trim each name
+          const names = newPersonName.split(',').map(name => name.trim()).filter(name => name.length > 0);
+
+          // Add each person
+          for (const name of names) {
+            const response = await fetch('/api/admin/options', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                token,
+                type: 'person',
+                label: name
+              })
+            });
+
+            if (!response.ok) {
+              const error = await response.json();
+              alert(`Kunne ikke legge til "${name}": ${error.error || 'Ukjent feil'}`);
+              break;
+            }
+          }
+
+          setNewPersonName('');
+          await loadData();
+        } catch (error) {
+          alert('Nettverksfeil');
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const handleAddShotType = async (e) => {
+        e.preventDefault();
+        if (!newShotType.trim()) return;
+
+        setLoading(true);
+        try {
+          const response = await fetch('/api/admin/options', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              token,
+              type: 'shotType',
+              label: newShotType.trim()
+            })
+          });
+
+          if (response.ok) {
+            setNewShotType('');
+            await loadData();
+          } else {
+            const error = await response.json();
+            alert(error.error || 'Kunne ikke legge til shottype');
+          }
+        } catch (error) {
+          alert('Nettverksfeil');
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const handleDeleteOption = async (id, label) => {
+        setLoading(true);
+        try {
+          const response = await fetch('/api/admin/delete-option', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token, id })
+          });
+
+          if (response.ok) {
+            await loadData();
+          } else {
+            const error = await response.json();
+            alert(error.error || 'Kunne ikke slette');
+          }
+        } catch (error) {
+          alert('Nettverksfeil');
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const handleDeleteShot = async (id, index) => {
+        setLoading(true);
+        try {
+          const response = await fetch('/api/admin/delete-shot', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token, id })
+          });
+
+          if (response.ok) {
+            await loadData();
+            if (showHistory) {
+              await loadHistory();
+            }
+          } else {
+            const error = await response.json();
+            alert(error.error || 'Kunne ikke slette');
+          }
+        } catch (error) {
+          alert('Nettverksfeil');
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const loadHistory = async () => {
+        setLoading(true);
+        try {
+          const response = await fetch('/api/admin/history', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token })
+          });
+
+          if (response.ok) {
+            const data = await response.json();
+            setHistory(data.history);
+            setShowHistory(true);
+          } else {
+            const error = await response.json();
+            alert(error.error || 'Kunne ikke laste historikk');
+          }
+        } catch (error) {
+          alert('Nettverksfeil');
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const handleUpdateVipps = async (e) => {
+        e.preventDefault();
+
+        setLoading(true);
+        try {
+          const response = await fetch('/api/admin/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              token,
+              vippsString: newVippsString
+            })
+          });
+
+          if (response.ok) {
+            setVippsString(newVippsString);
+            alert('Vipps-streng oppdatert!');
+          } else {
+            const error = await response.json();
+            alert(error.error || 'Kunne ikke oppdatere');
+          }
+        } catch (error) {
+          alert('Nettverksfeil');
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const handleNextShot = async () => {
+        if (queue.length === 0) {
+          alert('Ingen shots i køen');
+          return;
+        }
+
+        setLoading(true);
+        try {
+          const response = await fetch('/api/admin/next', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token })
+          });
+
+          if (response.ok) {
+            const data = await response.json();
+            setActiveShot(data.shot);
+            await loadData();
+          } else {
+            const error = await response.json();
+            alert(error.error || 'Kunne ikke hente neste shot');
+          }
+        } catch (error) {
+          alert('Nettverksfeil');
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const handleThemeChange = async () => {
+        const newTheme = activeTheme === 'western' ? 'christmas' : 'western';
+
+        setLoading(true);
+        try {
+          const response = await fetch('/api/admin/theme', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token, theme: newTheme })
+          });
+
+          if (response.ok) {
+            setActiveTheme(newTheme);
+            alert(`Tema endret til ${newTheme === 'western' ? 'Western' : 'Jul'}! Alle displayer oppdateres automatisk.`);
+          } else {
+            const error = await response.json();
+            alert(error.error || 'Kunne ikke endre tema');
+          }
+        } catch (error) {
+          alert('Nettverksfeil');
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      if (!authenticated) {
+        return (
+          <div className="min-h-screen flex items-center justify-center">
+            <div className="w-full max-w-md">
+              <div className={`${t.cardBg} backdrop-blur-lg rounded-2xl shadow-2xl p-8 border-4 ${t.cardBorder}`}>
+                <h1 className={`${t.fontClass} text-4xl font-bold ${t.textPrimary} mb-6 text-center drop-shadow-lg`}>{t.loginTitle}</h1>
+                <form onSubmit={handleLogin}>
+                  <input
+                    type="password"
+                    value={token}
+                    onChange={(e) => setToken(e.target.value)}
+                    placeholder={t.loginPlaceholder}
+                    className={`w-full ${t.inputBg} border-2 ${t.inputBorder} rounded-lg px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-amber-500 mb-4`}
+                    required
+                  />
+                  <button
+                    type="submit"
+                    className={`${t.fontClass} w-full bg-gradient-to-r ${activeTheme === 'western' ? 'from-amber-600 to-amber-800 hover:from-amber-700 hover:to-amber-900 border-amber-900' : 'from-red-600 to-green-700 hover:from-red-700 hover:to-green-800 border-yellow-500'} text-white font-bold py-3 px-6 rounded-lg transition-all border-2 text-xl`}
+                  >
+                    {t.loginButton}
+                  </button>
+                </form>
+                <div className="mt-4 text-center">
+                  <a href="/" className={`${t.textSecondary} hover:${t.textPrimary}`}>{t.backLink}</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      const getPersonName = (id) => options.people.find(p => p.id === id)?.label || 'Ukjent';
+      const getShotTypeName = (id) => options.shotTypes.find(s => s.id === id)?.label || 'Ukjent';
+
+      return (
+        <div className="max-w-6xl mx-auto py-8">
+          <div className="flex justify-between items-center mb-8">
+            <h1 className={`${t.fontClass} text-5xl font-bold ${t.textPrimary} drop-shadow-lg`}>{t.mainTitle}</h1>
+            <div className="space-x-4">
+              <a href="/" className={`${t.textSecondary} hover:${t.textPrimary} font-bold`}>{t.homeLink}</a>
+              <a href="/display" className={`${t.textSecondary} hover:${t.textPrimary} font-bold`}>📺 Display</a>
+              <button
+                onClick={handleLogout}
+                className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600"
+              >
+                Logg ut
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            {/* Add Person */}
+            <div className={`${t.cardBg} backdrop-blur-lg rounded-xl p-6 border-2 ${t.cardBorder}`}>
+              <h2 className={`text-2xl font-bold ${t.textPrimary} mb-4`}>{t.addPeopleTitle}</h2>
+              <form onSubmit={handleAddPerson} className="space-y-3">
+                <input
+                  type="text"
+                  value={newPersonName}
+                  onChange={(e) => setNewPersonName(e.target.value)}
+                  placeholder="Personnavn (eller kommaseparert liste: Ola, Kari, Per)"
+                  className={`w-full ${t.inputBg} border-2 ${t.inputBorder} rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-amber-500`}
+                />
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className={`w-full bg-gradient-to-r ${activeTheme === 'western' ? 'from-amber-600 to-amber-800 hover:from-amber-700 hover:to-amber-900' : 'from-red-600 to-green-700 hover:from-red-700 hover:to-green-800'} text-white font-bold py-2 px-4 rounded-lg disabled:opacity-50`}
+                >
+                  Legg til person
+                </button>
+              </form>
+              <div className="mt-4 space-y-1">
+                <p className={`${t.textSecondary} text-sm font-medium`}>{t.peopleLabel}</p>
+                <div className="flex flex-wrap gap-2">
+                  {options.people.map(person => (
+                    <span key={person.id} className={`${activeTheme === 'western' ? 'bg-amber-700/40 text-amber-100' : 'bg-green-700/40 text-green-100'} px-3 py-1 rounded-full text-sm flex items-center gap-2`}>
+                      {person.label}
+                      <button
+                        onClick={() => handleDeleteOption(person.id, person.label)}
+                        className="text-red-300 hover:text-red-100 font-bold"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Add Shot Type */}
+            <div className={`${t.cardBg} backdrop-blur-lg rounded-xl p-6 border-2 ${t.cardBorder}`}>
+              <h2 className={`text-2xl font-bold ${t.textWhite} mb-4`}>🥃 Legg til Drikker</h2>
+              <form onSubmit={handleAddShotType} className="space-y-3">
+                <input
+                  type="text"
+                  value={newShotType}
+                  onChange={(e) => setNewShotType(e.target.value)}
+                  placeholder="Shottype (f.eks. Tequila, Vodka)"
+                  className={`w-full ${t.inputBg} border-2 ${t.inputBorder} rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-amber-500`}
+                />
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className={`w-full bg-gradient-to-r ${activeTheme === 'western' ? 'from-amber-600 to-amber-800 hover:from-blue-600 hover:to-cyan-600' : 'from-red-600 to-green-700 hover:from-red-700 hover:to-green-800'} text-white font-bold py-2 px-4 rounded-lg disabled:opacity-50`}
+                >
+                  🥃 Legg til Drikker
+                </button>
+              </form>
+              <div className="mt-4 space-y-1">
+                <p className={`${t.textSecondary} text-sm font-medium`}>🥃 Tilgjengelige drikker:</p>
+                <div className="flex flex-wrap gap-2">
+                  {options.shotTypes.map(type => (
+                    <span key={type.id} className={`${activeTheme === 'western' ? 'bg-amber-700/40 text-amber-100' : 'bg-green-700/40 text-green-100'} px-3 py-1 rounded-full text-sm flex items-center gap-2`}>
+                      {type.label}
+                      <button
+                        onClick={() => handleDeleteOption(type.id, type.label)}
+                        className="text-red-300 hover:text-red-100 font-bold"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Vipps Settings */}
+          <div className={`${t.cardBg} backdrop-blur-lg rounded-xl p-6 border-2 ${t.cardBorder} mb-6`}>
+            <h2 className={`text-2xl font-bold ${t.textWhite} mb-4`}>Vipps betalingsstreng</h2>
+            <form onSubmit={handleUpdateVipps} className="space-y-3">
+              <input
+                type="text"
+                value={newVippsString}
+                onChange={(e) => setNewVippsString(e.target.value)}
+                placeholder="Vipps 12345 - Melding: MysteryShot"
+                className={`w-full ${t.inputBg} border-2 ${t.inputBorder} rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-amber-500`}
+              />
+              <button
+                type="submit"
+                disabled={loading}
+                className="bg-gradient-to-r from-purple-500 to-pink-500 text-white font-bold py-2 px-6 rounded-lg hover:from-purple-600 hover:to-pink-600 disabled:opacity-50"
+              >
+                Oppdater Vipps-streng
+              </button>
+            </form>
+          </div>
+
+          {/* Theme Settings */}
+          <div className={`${t.cardBg} backdrop-blur-lg rounded-xl p-6 border-2 ${t.cardBorder} mb-6`}>
+            <h2 className="text-2xl font-bold text-white mb-4">
+              {activeTheme === 'western' ? '🤠' : '🎄'} Tema Innstillinger
+            </h2>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className={`${t.textPrimary} font-medium mb-1`}>Aktivt tema:</p>
+                <p className={`text-2xl font-bold ${t.textWhite}`}>
+                  {activeTheme === 'western' ? '🤠 Western' : '🎄 Jul'}
+                </p>
+              </div>
+              <button
+                onClick={handleThemeChange}
+                disabled={loading}
+                className="bg-gradient-to-r from-green-600 to-red-600 text-white font-bold py-3 px-8 rounded-lg hover:from-green-700 hover:to-red-700 disabled:opacity-50 text-lg transition-all transform hover:scale-105"
+              >
+                {activeTheme === 'western' ? '🎄 Bytt til Juletema' : '🤠 Bytt til Western-tema'}
+              </button>
+            </div>
+            <p className={`${t.textSecondary} text-sm mt-4`}>
+              ℹ️ Endrer tema for alle brukere i sanntid
+            </p>
+          </div>
+
+          {/* Queue */}
+          <div className={`${t.cardBg} backdrop-blur-lg rounded-xl p-6 border-2 ${t.cardBorder} mb-6`}>
+            <div className="flex justify-between items-center mb-4">
+              <div>
+                <h2 className={`text-2xl font-bold ${t.textWhite}`}>🥃 Shot-kø</h2>
+                <p className={`${t.textSecondary} text-sm mt-1`}>
+                  <span className={`text-2xl font-bold ${t.textWhite}`}>{queue.length}</span> shots i køen
+                </p>
+              </div>
+              <button
+                onClick={handleNextShot}
+                disabled={loading || queue.length === 0}
+                className="bg-gradient-to-r from-orange-500 to-red-500 text-white font-bold py-3 px-8 rounded-lg hover:from-orange-600 hover:to-red-600 disabled:opacity-50 disabled:cursor-not-allowed text-lg"
+              >
+                🔫 Neste Shot →
+              </button>
+            </div>
+
+            {queue.length === 0 ? (
+              <p className={`${t.textSecondary} text-center py-8`}>Ingen shots i køen</p>
+            ) : (
+              <div className="space-y-3">
+                {queue.map((shot, index) => (
+                  <div key={shot.id} className={`${activeTheme === 'western' ? 'bg-amber-900/30' : 'bg-green-900/30'} rounded-lg p-4 border border-white/10`}>
+                    <div className="flex justify-between items-start">
+                      <div className="flex-1">
+                        <p className={`${t.textWhite} font-medium`}>
+                          #{index + 1} - {getPersonName(shot.receiverOptionId)}
+                        </p>
+                        <p className={`${t.textSecondary} text-sm`}>
+                          Shot: {getShotTypeName(shot.shotTypeId)}
+                        </p>
+                        <p className={`${t.textSecondary} text-xs mt-1`}>
+                          Fra: {getPersonName(shot.senderOptionId)}
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-end gap-2">
+                        <div className={`text-xs ${t.textSecondary}`}>
+                          {new Date(shot.timestamp).toLocaleTimeString()}
+                        </div>
+                        <button
+                          onClick={() => handleDeleteShot(shot.id, index)}
+                          className="bg-red-500/30 hover:bg-red-500/50 text-red-100 px-3 py-1 rounded text-xs"
+                        >
+                          Slett
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* History Section */}
+          <div className={`${t.cardBg} backdrop-blur-lg rounded-xl p-6 border-2 ${t.cardBorder}`}>
+            <div className="flex justify-between items-center mb-4">
+              <h2 className={`text-2xl font-bold ${t.textWhite}`}>📜 Shot-historikk</h2>
+              <button
+                onClick={loadHistory}
+                disabled={loading}
+                className={`bg-gradient-to-r ${activeTheme === 'western' ? 'from-amber-600 to-amber-800 hover:from-indigo-600 hover:to-purple-600' : 'from-red-600 to-green-700 hover:from-red-700 hover:to-green-800'} text-white font-bold py-2 px-6 rounded-lg disabled:opacity-50`}
+              >
+                {showHistory ? 'Oppdater historikk' : '📜 Last historikk'}
+              </button>
+            </div>
+
+            {showHistory ? (
+              history.length === 0 ? (
+                <p className={`${t.textSecondary} text-center py-8`}>Ingen shots i historikken</p>
+              ) : (
+                <div className="space-y-2 max-h-96 overflow-y-auto">
+                  {history.map((shot) => (
+                    <div key={shot.id} className={`${activeTheme === 'western' ? 'bg-amber-900/30' : 'bg-green-900/30'} rounded-lg p-3 border border-white/10`}>
+                      <div className="flex justify-between items-start text-sm">
+                        <div className="flex-1">
+                          <p className={`${t.textWhite} font-medium`}>
+                            {getPersonName(shot.receiverOptionId)}
+                            <span className={`${t.textSecondary} text-xs ml-2`}>
+                              ({getShotTypeName(shot.shotTypeId)})
+                            </span>
+                          </p>
+                          <p className={`${t.textSecondary} text-xs`}>
+                            Fra: {getPersonName(shot.senderOptionId)}
+                          </p>
+                          {shot.guess && (
+                            <p className="text-xs mt-1">
+                              <span className={shot.guess.correct ? 'text-green-300' : 'text-red-300'}>
+                                {shot.guess.correct ? '✓ Riktig' : '✗ Feil'} gjetning
+                              </span>
+                              <span className="text-purple-400 ml-2">
+                                (gjettet: {getPersonName(shot.guess.choiceOptionId)})
+                              </span>
+                            </p>
+                          )}
+                        </div>
+                        <div className="text-right">
+                          <div className={`text-xs ${t.textSecondary}`}>
+                            {new Date(shot.timestamp).toLocaleDateString('no-NO')} {new Date(shot.timestamp).toLocaleTimeString('no-NO')}
+                          </div>
+                          <div className="text-xs text-purple-400 mt-1">
+                            {shot.status === 'queued' ? '⏳ I kø' : shot.status === 'active' ? '▶️ Aktiv' : '✓ Ferdig'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )
+            ) : (
+              <p className={`${t.textSecondary} text-center py-8`}>Klikk "📜 Last historikk" for å se alle shots</p>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.render(<App />, document.getElementById('root'));
+  </script>
+</body>
+</html>

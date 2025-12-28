@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🎅 Juleshots Mystery Shot - Utfordre</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Rye&family=Mountains+of+Christmas:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    .western-font {
+      font-family: 'Rye', cursive;
+    }
+    .christmas-font {
+      font-family: 'Mountains of Christmas', cursive;
+    }
+    .western-bg {
+      background:
+        linear-gradient(to bottom, #8B4513 0%, #D2691E 50%, #CD853F 100%),
+        repeating-linear-gradient(90deg, transparent, transparent 10px, rgba(0,0,0,0.1) 10px, rgba(0,0,0,0.1) 20px);
+    }
+    .christmas-bg {
+      background:
+        linear-gradient(to bottom, #0F5132 0%, #146B3A 50%, #1A7A42 100%),
+        repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(255,255,255,0.03) 10px, rgba(255,255,255,0.03) 20px);
+    }
+  </style>
+</head>
+<body class="western-bg min-h-screen flex items-center justify-center p-4 overflow-y-auto">
+  <div id="root" class="w-full flex justify-center py-4"></div>
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    function App() {
+      const [options, setOptions] = useState({ people: [], shotTypes: [] });
+      const [queue, setQueue] = useState([]);
+      const [vippsString, setVippsString] = useState('');
+      const [sender, setSender] = useState('');
+      const [receiver, setReceiver] = useState('');
+      const [shotType, setShotType] = useState('');
+      const [submitted, setSubmitted] = useState(false);
+      const [loading, setLoading] = useState(false);
+      const [theme, setTheme] = useState('christmas');
+
+      // Theme configuration
+      const THEMES = {
+        western: {
+          mainTitle: '🤠 Western Mystery Shot 🤠',
+          subtitle: 'Utfordre en cowboy til shot-duell!',
+          senderLabel: '🤠 Din cowboy (deg som sender)',
+          receiverLabel: '🎯 Utfordre cowboy (den du sender til)',
+          drinkLabel: '🥃 Drikke',
+          selectSender: 'Velg din cowboy...',
+          selectReceiver: 'Velg motstander...',
+          selectDrink: 'Velg drikke...',
+          submitButton: '🔫 Send Shot! 🔫',
+          submitLoading: '⏳ Sender...',
+          successTitle: 'Shot sendt!',
+          successMessage: '🥃 Husk å betale for shoten, partner:',
+          queueLabel: '🐴 Cowboys i køen',
+          queueCount: 'shots venter',
+          fontClass: 'western-font',
+          bgClass: 'western-bg',
+          cardBg: 'bg-amber-950/80',
+          cardBorder: 'border-amber-700',
+          textPrimary: 'text-amber-100',
+          textSecondary: 'text-amber-200',
+          textTertiary: 'text-amber-300',
+          buttonGradient: 'from-amber-600 to-amber-800',
+          buttonHover: 'hover:from-amber-700 hover:to-amber-900',
+          buttonBorder: 'border-amber-900',
+          inputBg: 'bg-amber-900/40',
+          inputBorder: 'border-amber-700',
+          successBg: 'bg-green-700/40',
+          successBorder: 'border-green-400',
+          successText: 'text-green-200'
+        },
+        christmas: {
+          mainTitle: '🎅🎄 Juleshots Mystery Shot 🎄🎅',
+          subtitle: 'Utfordre en julenisse til juleshots!',
+          senderLabel: '🎅 Din julenisse (deg som sender)',
+          receiverLabel: '🎁 Utfordre julenisse (den du sender til)',
+          drinkLabel: '🎄 Drikke',
+          selectSender: 'Velg din julenisse...',
+          selectReceiver: 'Velg julenisse...',
+          selectDrink: 'Velg drikke...',
+          submitButton: '🎁 Send Juleshots! 🎁',
+          submitLoading: '⏳ Sender...',
+          successTitle: 'Juleshots sendt!',
+          successMessage: '🎁 Husk å betale for juleshots:',
+          queueLabel: '🎄 Nisser på julelista',
+          queueCount: 'juleshots venter',
+          fontClass: 'christmas-font',
+          bgClass: 'christmas-bg',
+          cardBg: 'bg-green-950/80',
+          cardBorder: 'border-red-700',
+          textPrimary: 'text-white',
+          textSecondary: 'text-green-100',
+          textTertiary: 'text-green-200',
+          buttonGradient: 'from-red-600 to-green-700',
+          buttonHover: 'hover:from-red-700 hover:to-green-800',
+          buttonBorder: 'border-yellow-500',
+          inputBg: 'bg-green-900/40',
+          inputBorder: 'border-red-700',
+          successBg: 'bg-red-700/40',
+          successBorder: 'border-yellow-400',
+          successText: 'text-green-100'
+        }
+      };
+
+      const t = THEMES[theme];
+
+      useEffect(() => {
+        fetch('/api/initial')
+          .then(res => res.json())
+          .then(data => {
+            const people = data.options.filter(o => o.type === 'person');
+            const shotTypes = data.options.filter(o => o.type === 'shotType');
+            setOptions({ people, shotTypes });
+            setQueue(data.queue);
+            setVippsString(data.vippsString);
+            setTheme(data.activeTheme || 'christmas');
+          });
+      }, []);
+
+      // Update body background when theme changes
+      useEffect(() => {
+        document.body.className = `${t.bgClass} min-h-screen flex items-center justify-center p-4 overflow-y-auto`;
+      }, [theme]);
+
+      const handleSubmit = async (e) => {
+        e.preventDefault();
+
+        if (!sender || !receiver || !shotType) {
+          alert('Vennligst velg avsender, mottaker og shottype');
+          return;
+        }
+
+        setLoading(true);
+
+        try {
+          const response = await fetch('/api/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              senderOptionId: sender,
+              receiverOptionId: receiver,
+              shotTypeId: shotType
+            })
+          });
+
+          if (response.ok) {
+            setSubmitted(true);
+            setSender('');
+            setReceiver('');
+            setShotType('');
+            setTimeout(() => setSubmitted(false), 5000);
+          } else {
+            const error = await response.json();
+            alert(error.error || 'Kunne ikke sende');
+          }
+        } catch (error) {
+          alert('Nettverksfeil');
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      return (
+        <div className="w-full max-w-md">
+          <div className={`${t.cardBg} backdrop-blur-lg rounded-2xl shadow-2xl p-8 border-4 ${t.cardBorder}`}>
+            <h1 className={`${t.fontClass} text-5xl font-bold ${t.textPrimary} mb-2 text-center drop-shadow-lg`}>{t.mainTitle}</h1>
+            <p className={`${t.textSecondary} text-center mb-6 text-lg`}>{t.subtitle}</p>
+
+            {submitted ? (
+              <div className={`${t.successBg} border-2 ${t.successBorder} rounded-lg p-6 text-center`}>
+                <div className="text-6xl mb-3">🎯</div>
+                <h2 className={`${t.fontClass} text-3xl font-bold ${t.textPrimary} mb-3`}>{t.successTitle}</h2>
+                <p className={`${t.successText} mb-4`}>{t.successMessage}</p>
+                <div className={`${t.inputBg} rounded-lg p-4 font-mono text-sm ${t.textPrimary} break-words border-2 ${t.inputBorder}`}>
+                  {vippsString}
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <label className={`block text-sm font-medium ${t.textSecondary} mb-2`}>
+                    {t.senderLabel} <span className="text-red-400">*</span>
+                  </label>
+                  <select
+                    value={sender}
+                    onChange={(e) => setSender(e.target.value)}
+                    required
+                    className={`w-full ${t.inputBg} border-2 ${t.inputBorder} rounded-lg px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-amber-500`}
+                  >
+                    <option value="">{t.selectSender}</option>
+                    {options.people.map(person => (
+                      <option key={person.id} value={person.id} className="text-gray-900">
+                        {person.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className={`block text-sm font-medium ${t.textSecondary} mb-2`}>
+                    {t.receiverLabel} <span className="text-red-400">*</span>
+                  </label>
+                  <select
+                    value={receiver}
+                    onChange={(e) => setReceiver(e.target.value)}
+                    required
+                    className={`w-full ${t.inputBg} border-2 ${t.inputBorder} rounded-lg px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-amber-500`}
+                  >
+                    <option value="">{t.selectReceiver}</option>
+                    {options.people.map(person => (
+                      <option key={person.id} value={person.id} className="text-gray-900">
+                        {person.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className={`block text-sm font-medium ${t.textSecondary} mb-2`}>
+                    {t.drinkLabel} <span className="text-red-400">*</span>
+                  </label>
+                  <select
+                    value={shotType}
+                    onChange={(e) => setShotType(e.target.value)}
+                    required
+                    className={`w-full ${t.inputBg} border-2 ${t.inputBorder} rounded-lg px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-amber-500`}
+                  >
+                    <option value="">{t.selectDrink}</option>
+                    {options.shotTypes.map(type => (
+                      <option key={type.id} value={type.id} className="text-gray-900">
+                        {type.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading || !sender || !receiver || !shotType}
+                  className={`${t.fontClass} w-full bg-gradient-to-r ${t.buttonGradient} text-white font-bold py-4 px-6 rounded-lg ${t.buttonHover} disabled:opacity-50 disabled:cursor-not-allowed transition-all transform hover:scale-105 border-2 ${t.buttonBorder} text-2xl`}
+                >
+                  {loading ? t.submitLoading : t.submitButton}
+                </button>
+              </form>
+            )}
+
+            <div className={`mt-6 pt-6 border-t ${t.inputBorder}/50`}>
+              <p className={`text-sm ${t.textTertiary} text-center mb-2`}>{t.queueLabel}</p>
+              <div className="text-center">
+                <span className={`text-4xl font-bold ${t.textPrimary}`}>{queue.length}</span>
+                <span className={`${t.textSecondary} ml-2`}>{t.queueCount}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 text-center">
+            <a href="/display" className="text-purple-300 hover:text-white mr-4">Display</a>
+            <a href="/admin" className="text-purple-300 hover:text-white">Admin</a>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.render(<App />, document.getElementById('root'));
+  </script>
+</body>
+</html>

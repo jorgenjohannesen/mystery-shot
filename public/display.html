@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🎅 Juleshots Mystery Shot - Display</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Rye&family=Smokum&family=Mountains+of+Christmas:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    @keyframes shake {
+      0%, 100% { transform: translateX(0) rotate(0deg); }
+      25% { transform: translateX(-3px) rotate(-0.5deg); }
+      75% { transform: translateX(3px) rotate(0.5deg); }
+    }
+    .shake-animation {
+      animation: shake 0.4s ease-in-out;
+    }
+    @keyframes tumbleweed {
+      0% { transform: translateX(-100px) rotate(0deg); }
+      100% { transform: translateX(calc(100vw + 100px)) rotate(360deg); }
+    }
+    .tumbleweed {
+      position: fixed;
+      bottom: 20px;
+      animation: tumbleweed 15s linear infinite;
+      font-size: 3rem;
+      opacity: 0.3;
+      pointer-events: none;
+    }
+    @keyframes snowfall {
+      0% {
+        transform: translateY(-10vh) translateX(0) rotate(0deg);
+        opacity: 0.9;
+      }
+      100% {
+        transform: translateY(110vh) translateX(100px) rotate(360deg);
+        opacity: 0.7;
+      }
+    }
+    .snowflake {
+      position: fixed;
+      color: white;
+      font-size: 1.5rem;
+      opacity: 0.8;
+      pointer-events: none;
+      z-index: 100;
+      animation: snowfall linear infinite;
+    }
+    @keyframes twinkle {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.3; transform: scale(0.8); }
+    }
+    .twinkle-star {
+      animation: twinkle 2s ease-in-out infinite;
+    }
+    .western-font {
+      font-family: 'Rye', cursive;
+    }
+    .christmas-font {
+      font-family: 'Mountains of Christmas', cursive;
+    }
+    .western-bg {
+      background:
+        linear-gradient(to bottom, #8B4513 0%, #D2691E 50%, #CD853F 100%),
+        repeating-linear-gradient(90deg, transparent, transparent 10px, rgba(0,0,0,0.1) 10px, rgba(0,0,0,0.1) 20px);
+    }
+    .christmas-bg {
+      background:
+        linear-gradient(to bottom, #0F5132 0%, #146B3A 50%, #1A7A42 100%),
+        repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(255,255,255,0.03) 10px, rgba(255,255,255,0.03) 20px);
+    }
+  </style>
+</head>
+<body class="western-bg min-h-screen flex items-center justify-center p-4 relative overflow-hidden">
+  <div id="root"></div>
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo } = React;
+
+    function App() {
+      const [started, setStarted] = useState(false);
+      const [options, setOptions] = useState({ people: [], shotTypes: [] });
+      const [activeShot, setActiveShot] = useState(null);
+      const [showGuessResult, setShowGuessResult] = useState(null);
+      const [guessResultData, setGuessResultData] = useState(null);
+      const [queue, setQueue] = useState([]);
+      const [shake, setShake] = useState(false);
+      const [theme, setTheme] = useState('christmas');
+
+      const ws = useRef(null);
+      const audioContext = useRef(null);
+
+      // Theme configuration
+      const THEMES = {
+        western: {
+          mainTitle: '🤠 Western Mystery Shot 🤠',
+          saloonTitle: '🤠 Western Saloon 🤠',
+          waitingText: 'Venter på neste shot...',
+          queueText: 'shots i køen',
+          startButton: '🐴 Start Showdown 🐴',
+          startMessage: 'Sadel opp, cowboy! Klikk start for å aktivere lyd',
+          guessingTitle: '🔫 Hvem sendte shoten? 🔫',
+          receiverLabel: '🎯 Shot-mottaker',
+          guessPrompt: '⭐ Gjett hvilken cowboy som sendte shoten:',
+          buttonPrefix: '🤠',
+          queueDisplay: '🥃',
+          queueDisplayText: 'shots venter i køen',
+          correctResult: 'BULLSEYE! 🎯',
+          wrongResult: 'BOMSKUDD! 💥',
+          correctEmoji: '🎯',
+          wrongEmoji: '💥',
+          subEmojiCorrect: '⭐',
+          subEmojiWrong: '💀',
+          drinkText: 'drikker shoten!',
+          bgClass: 'western-bg',
+          fontClass: 'western-font',
+          cardBg: 'bg-amber-950/80',
+          cardBorder: 'border-amber-700',
+          textPrimary: 'text-amber-100',
+          textSecondary: 'text-amber-200',
+          textTertiary: 'text-amber-300',
+          buttonGradient: 'from-amber-600 to-amber-800',
+          buttonHover: 'hover:from-amber-700 hover:to-amber-900',
+          buttonBorder: 'border-amber-900',
+          inputBg: 'bg-amber-900/40',
+          rollingElement: '🌾'
+        },
+        christmas: {
+          mainTitle: '🎅🎄 Juleshots Mystery Shot 🎄🎅',
+          saloonTitle: '🎅 Julestua 🎄',
+          waitingText: 'Venter på neste juleshots...',
+          queueText: 'juleshots på lista',
+          startButton: '🎄 Start Julefesten 🎁',
+          startMessage: 'Klar for julefest, nisse! Klikk start for å aktivere lyd',
+          guessingTitle: '🎁 Hvem sendte juleshots? 🎁',
+          receiverLabel: '🎁 Juleshots-mottaker',
+          guessPrompt: '⭐ Gjett hvilken julenisse som sendte juleshots:',
+          buttonPrefix: '🎅',
+          queueDisplay: '🎁',
+          queueDisplayText: 'juleshots venter på lista',
+          correctResult: 'BINGO! 🎄',
+          wrongResult: 'FEIL! ❄️',
+          correctEmoji: '🎄',
+          wrongEmoji: '❄️',
+          subEmojiCorrect: '⭐',
+          subEmojiWrong: '🎁',
+          drinkText: 'drikker juleshots!',
+          bgClass: 'christmas-bg',
+          fontClass: 'christmas-font',
+          cardBg: 'bg-green-950/80',
+          cardBorder: 'border-red-700',
+          textPrimary: 'text-white',
+          textSecondary: 'text-green-100',
+          textTertiary: 'text-green-200',
+          buttonGradient: 'from-red-600 to-green-700',
+          buttonHover: 'hover:from-red-700 hover:to-green-800',
+          buttonBorder: 'border-yellow-500',
+          inputBg: 'bg-green-900/40',
+          rollingElement: '❄️'
+        }
+      };
+
+      const t = THEMES[theme];
+
+      // Filter guessing options: if more than 5 people, show random 4 with sender included
+      // Use useMemo to keep options stable for each shot
+      const guessingOptions = useMemo(() => {
+        if (!activeShot || !options.people.length) return [];
+
+        if (options.people.length > 5) {
+          const sender = options.people.find(p => p.id === activeShot.senderOptionId);
+          if (!sender) return options.people;
+
+          const otherPeople = options.people.filter(p => p.id !== activeShot.senderOptionId);
+
+          // Shuffle and take 3 random others
+          const shuffled = [...otherPeople].sort(() => Math.random() - 0.5);
+          const randomOthers = shuffled.slice(0, 3);
+
+          // Combine sender with random others and shuffle again
+          return [sender, ...randomOthers].sort(() => Math.random() - 0.5);
+        }
+        return options.people;
+      }, [activeShot?.id, activeShot?.senderOptionId, options.people]); // Only recalculate when shot ID changes
+
+      useEffect(() => {
+        // Fetch initial data
+        fetch('/api/initial')
+          .then(res => res.json())
+          .then(data => {
+            const people = data.options.filter(o => o.type === 'person');
+            const shotTypes = data.options.filter(o => o.type === 'shotType');
+            setOptions({ people, shotTypes });
+            setQueue(data.queue);
+            setTheme(data.activeTheme || 'christmas');
+          });
+
+        return () => {
+          if (ws.current) {
+            ws.current.close();
+          }
+        };
+      }, []);
+
+      // Update body background when theme changes
+      useEffect(() => {
+        document.body.className = `${t.bgClass} min-h-screen flex items-center justify-center p-4 relative overflow-hidden`;
+      }, [theme]);
+
+      // Shake effect every 5 seconds when there's an active shot
+      useEffect(() => {
+        if (activeShot && !showGuessResult) {
+          const interval = setInterval(() => {
+            setShake(true);
+            setTimeout(() => setShake(false), 500);
+          }, 5000);
+          return () => clearInterval(interval);
+        }
+      }, [activeShot, showGuessResult]);
+
+      const playNotificationSound = () => {
+        if (!audioContext.current) return;
+
+        try {
+          const ctx = audioContext.current;
+          const now = ctx.currentTime;
+
+          // Create a gunshot sound effect
+          // Use noise burst for the bang
+          const bufferSize = ctx.sampleRate * 0.5;
+          const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+
+          // Fill with noise that decays quickly
+          for (let i = 0; i < bufferSize; i++) {
+            const decay = Math.exp(-i / (ctx.sampleRate * 0.05));
+            data[i] = (Math.random() * 2 - 1) * decay;
+          }
+
+          const noise = ctx.createBufferSource();
+          noise.buffer = buffer;
+
+          const noiseGain = ctx.createGain();
+          noise.connect(noiseGain);
+          noiseGain.connect(ctx.destination);
+
+          // Sharp attack and quick decay for gunshot
+          noiseGain.gain.setValueAtTime(0.8, now);
+          noiseGain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+
+          noise.start(now);
+          noise.stop(now + 0.5);
+
+          // Add a low frequency thump for impact
+          const osc = ctx.createOscillator();
+          const oscGain = ctx.createGain();
+
+          osc.connect(oscGain);
+          oscGain.connect(ctx.destination);
+
+          osc.frequency.setValueAtTime(80, now);
+          osc.frequency.exponentialRampToValueAtTime(20, now + 0.1);
+          osc.type = 'sine';
+
+          oscGain.gain.setValueAtTime(0.5, now);
+          oscGain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+
+          osc.start(now);
+          osc.stop(now + 0.2);
+
+        } catch (error) {
+          console.error('Audio error:', error);
+        }
+      };
+
+      const shootConfetti = () => {
+        const duration = 3 * 1000;
+        const animationEnd = Date.now() + duration;
+        const christmasColors = ['#DC143C', '#0F5132', '#FFD700', '#FFFFFF'];
+        const defaults = {
+          startVelocity: 30,
+          spread: 360,
+          ticks: 60,
+          zIndex: 0,
+          ...(theme === 'christmas' && { colors: christmasColors })
+        };
+
+        function randomInRange(min, max) {
+          return Math.random() * (max - min) + min;
+        }
+
+        const interval = setInterval(function() {
+          const timeLeft = animationEnd - Date.now();
+
+          if (timeLeft <= 0) {
+            return clearInterval(interval);
+          }
+
+          const particleCount = 50 * (timeLeft / duration);
+          confetti(Object.assign({}, defaults, {
+            particleCount,
+            origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 }
+          }));
+          confetti(Object.assign({}, defaults, {
+            particleCount,
+            origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 }
+          }));
+        }, 250);
+      };
+
+      const connectWebSocket = () => {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = `${protocol}//${window.location.host}/ws`;
+
+        ws.current = new WebSocket(wsUrl);
+
+        ws.current.onopen = () => {
+          console.log('WebSocket connected');
+          ws.current.send(JSON.stringify({ type: 'register_display' }));
+        };
+
+        ws.current.onmessage = (event) => {
+          const msg = JSON.parse(event.data);
+          console.log('WebSocket message:', msg);
+
+          switch (msg.type) {
+            case 'queue_update':
+              setQueue(msg.queue);
+              break;
+
+            case 'new_shot_notification':
+              // Play sound and show confetti for new shots
+              playNotificationSound();
+              if (msg.shot) {
+                shootConfetti();
+              }
+              break;
+
+            case 'next_shot':
+              setActiveShot(msg.shot);
+              setShowGuessResult(null);
+              setGuessResultData(null);
+              // Trigger shake immediately
+              setShake(true);
+              setTimeout(() => setShake(false), 500);
+              break;
+
+            case 'guess_result':
+              setShowGuessResult(msg.correct);
+              setGuessResultData(msg.shot);
+              setTimeout(() => {
+                setActiveShot(null);
+                setShowGuessResult(null);
+                setGuessResultData(null);
+              }, 3000);
+              break;
+
+            case 'options_update':
+              const people = msg.options.filter(o => o.type === 'person');
+              const shotTypes = msg.options.filter(o => o.type === 'shotType');
+              setOptions({ people, shotTypes });
+              break;
+
+            case 'theme_update':
+              setTheme(msg.theme);
+              break;
+          }
+        };
+
+        ws.current.onerror = (error) => {
+          console.error('WebSocket error:', error);
+        };
+
+        ws.current.onclose = () => {
+          console.log('WebSocket disconnected, reconnecting...');
+          setTimeout(connectWebSocket, 3000);
+        };
+      };
+
+      const handleStart = () => {
+        // Initialize audio context on user interaction
+        audioContext.current = new (window.AudioContext || window.webkitAudioContext)();
+        setStarted(true);
+        connectWebSocket();
+      };
+
+      const handleGuess = (personId) => {
+        if (!activeShot || !ws.current) return;
+
+        ws.current.send(JSON.stringify({
+          type: 'submit_guess',
+          shotId: activeShot.id,
+          guessedOptionId: personId
+        }));
+      };
+
+      if (!started) {
+        return (
+          <>
+            <div className={theme === 'western' ? 'tumbleweed' : 'snowflake'} style={{left: '10%', animationDuration: '8s', animationDelay: '0s'}}>{t.rollingElement}</div>
+            {theme === 'christmas' && (
+              <>
+                <div className="snowflake" style={{left: '20%', animationDuration: '10s', animationDelay: '1s'}}>❄️</div>
+                <div className="snowflake" style={{left: '30%', animationDuration: '12s', animationDelay: '2s'}}>❄️</div>
+                <div className="snowflake" style={{left: '40%', animationDuration: '9s', animationDelay: '0.5s'}}>❄️</div>
+                <div className="snowflake" style={{left: '50%', animationDuration: '11s', animationDelay: '1.5s'}}>❄️</div>
+                <div className="snowflake" style={{left: '60%', animationDuration: '13s', animationDelay: '2.5s'}}>❄️</div>
+                <div className="snowflake" style={{left: '70%', animationDuration: '10s', animationDelay: '0.8s'}}>❄️</div>
+                <div className="snowflake" style={{left: '80%', animationDuration: '12s', animationDelay: '1.8s'}}>❄️</div>
+                <div className="snowflake" style={{left: '90%', animationDuration: '9s', animationDelay: '0.3s'}}>❄️</div>
+                <div className="snowflake" style={{left: '15%', animationDuration: '14s', animationDelay: '3s'}}>❄️</div>
+                <div className="snowflake" style={{left: '25%', animationDuration: '11s', animationDelay: '2.2s'}}>❄️</div>
+                <div className="snowflake" style={{left: '35%', animationDuration: '10s', animationDelay: '1.2s'}}>❄️</div>
+                <div className="snowflake" style={{left: '45%', animationDuration: '13s', animationDelay: '2.8s'}}>❄️</div>
+                <div className="snowflake" style={{left: '55%', animationDuration: '9s', animationDelay: '0.6s'}}>❄️</div>
+                <div className="snowflake" style={{left: '65%', animationDuration: '12s', animationDelay: '1.4s'}}>❄️</div>
+                <div className="snowflake" style={{left: '75%', animationDuration: '11s', animationDelay: '2.6s'}}>❄️</div>
+              </>
+            )}
+            <div className="text-center">
+              <div className={`${t.cardBg} backdrop-blur-lg rounded-2xl shadow-2xl p-12 border-4 ${t.cardBorder}`}>
+                <h1 className={`${t.fontClass} text-6xl font-bold ${t.textPrimary} mb-4 drop-shadow-lg`}>{t.mainTitle}</h1>
+                <p className={`${t.textSecondary} mb-8 text-xl`}>{t.startMessage}</p>
+                <button
+                  onClick={handleStart}
+                  className={`${t.fontClass} bg-gradient-to-r ${t.buttonGradient} text-white font-bold py-4 px-12 rounded-lg text-2xl ${t.buttonHover} transition-all transform hover:scale-105 border-2 ${t.buttonBorder} shadow-xl`}
+                >
+                  {t.startButton}
+                </button>
+              </div>
+            </div>
+          </>
+        );
+      }
+
+      if (showGuessResult !== null) {
+        const bgColor = showGuessResult ? 'from-green-700 to-green-900' : 'from-red-700 to-red-900';
+        const emoji = showGuessResult ? t.correctEmoji : t.wrongEmoji;
+        const subEmoji = showGuessResult ? t.subEmojiCorrect : t.subEmojiWrong;
+
+        // Get the person name who takes the shot
+        let text = '';
+        let drinkerName = '';
+
+        if (showGuessResult) {
+          // Correct guess - sender takes the shot
+          drinkerName = options.people.find(p => p.id === guessResultData?.senderOptionId)?.label || '';
+          text = `${t.correctResult} ${drinkerName} ${t.drinkText}`;
+        } else {
+          // Wrong guess - receiver takes the shot
+          drinkerName = options.people.find(p => p.id === guessResultData?.receiverOptionId)?.label || '';
+          text = `${t.wrongResult} ${drinkerName} ${t.drinkText}`;
+        }
+
+        return (
+          <div className={`fixed inset-0 bg-gradient-to-br ${bgColor} flex items-center justify-center`}>
+            <div className="text-center">
+              <div className="text-9xl mb-8 animate-bounce">{emoji}</div>
+              <h1 className={`${t.fontClass} text-7xl font-bold ${t.textPrimary} mb-4 drop-shadow-2xl`}>{text}</h1>
+              <div className="text-6xl animate-pulse">{subEmoji} {subEmoji} {subEmoji}</div>
+            </div>
+          </div>
+        );
+      }
+
+      if (!activeShot) {
+        return (
+          <>
+            <div className={theme === 'western' ? 'tumbleweed' : 'snowflake'} style={{left: '10%', animationDuration: '8s', animationDelay: '0s'}}>{t.rollingElement}</div>
+            {theme === 'christmas' && (
+              <>
+                <div className="snowflake" style={{left: '20%', animationDuration: '10s', animationDelay: '1s'}}>❄️</div>
+                <div className="snowflake" style={{left: '30%', animationDuration: '12s', animationDelay: '2s'}}>❄️</div>
+                <div className="snowflake" style={{left: '40%', animationDuration: '9s', animationDelay: '0.5s'}}>❄️</div>
+                <div className="snowflake" style={{left: '50%', animationDuration: '11s', animationDelay: '1.5s'}}>❄️</div>
+                <div className="snowflake" style={{left: '60%', animationDuration: '13s', animationDelay: '2.5s'}}>❄️</div>
+                <div className="snowflake" style={{left: '70%', animationDuration: '10s', animationDelay: '0.8s'}}>❄️</div>
+                <div className="snowflake" style={{left: '80%', animationDuration: '12s', animationDelay: '1.8s'}}>❄️</div>
+                <div className="snowflake" style={{left: '90%', animationDuration: '9s', animationDelay: '0.3s'}}>❄️</div>
+                <div className="snowflake" style={{left: '15%', animationDuration: '14s', animationDelay: '3s'}}>❄️</div>
+                <div className="snowflake" style={{left: '25%', animationDuration: '11s', animationDelay: '2.2s'}}>❄️</div>
+                <div className="snowflake" style={{left: '35%', animationDuration: '10s', animationDelay: '1.2s'}}>❄️</div>
+                <div className="snowflake" style={{left: '45%', animationDuration: '13s', animationDelay: '2.8s'}}>❄️</div>
+                <div className="snowflake" style={{left: '55%', animationDuration: '9s', animationDelay: '0.6s'}}>❄️</div>
+                <div className="snowflake" style={{left: '65%', animationDuration: '12s', animationDelay: '1.4s'}}>❄️</div>
+                <div className="snowflake" style={{left: '75%', animationDuration: '11s', animationDelay: '2.6s'}}>❄️</div>
+              </>
+            )}
+            <div className="text-center w-full max-w-2xl">
+              <div className={`${t.cardBg} backdrop-blur-lg rounded-2xl shadow-2xl p-12 border-4 ${t.cardBorder}`}>
+                <h1 className={`${t.fontClass} text-6xl font-bold ${t.textPrimary} mb-4`}>{t.saloonTitle}</h1>
+                <p className={`text-3xl ${t.textSecondary} mb-8`}>{t.waitingText}</p>
+                <div className="text-center">
+                  <span className={`text-8xl font-bold ${t.textPrimary}`}>{queue.length}</span>
+                  <p className={`text-2xl ${t.textTertiary} mt-2`}>{t.queueText}</p>
+                </div>
+              </div>
+            </div>
+          </>
+        );
+      }
+
+      const receiver = options.people.find(p => p.id === activeShot.receiverOptionId);
+      const shotType = options.shotTypes.find(s => s.id === activeShot.shotTypeId);
+
+      return (
+        <>
+          <div className={theme === 'western' ? 'tumbleweed' : 'snowflake'} style={{left: '10%', animationDuration: '8s', animationDelay: '0s'}}>{t.rollingElement}</div>
+          {theme === 'christmas' && (
+            <>
+              <div className="snowflake" style={{left: '20%', animationDuration: '10s', animationDelay: '1s'}}>❄️</div>
+              <div className="snowflake" style={{left: '30%', animationDuration: '12s', animationDelay: '2s'}}>❄️</div>
+              <div className="snowflake" style={{left: '40%', animationDuration: '9s', animationDelay: '0.5s'}}>❄️</div>
+              <div className="snowflake" style={{left: '50%', animationDuration: '11s', animationDelay: '1.5s'}}>❄️</div>
+              <div className="snowflake" style={{left: '60%', animationDuration: '13s', animationDelay: '2.5s'}}>❄️</div>
+              <div className="snowflake" style={{left: '70%', animationDuration: '10s', animationDelay: '0.8s'}}>❄️</div>
+              <div className="snowflake" style={{left: '80%', animationDuration: '12s', animationDelay: '1.8s'}}>❄️</div>
+              <div className="snowflake" style={{left: '90%', animationDuration: '9s', animationDelay: '0.3s'}}>❄️</div>
+              <div className="snowflake" style={{left: '15%', animationDuration: '14s', animationDelay: '3s'}}>❄️</div>
+              <div className="snowflake" style={{left: '25%', animationDuration: '11s', animationDelay: '2.2s'}}>❄️</div>
+              <div className="snowflake" style={{left: '35%', animationDuration: '10s', animationDelay: '1.2s'}}>❄️</div>
+              <div className="snowflake" style={{left: '45%', animationDuration: '13s', animationDelay: '2.8s'}}>❄️</div>
+              <div className="snowflake" style={{left: '55%', animationDuration: '9s', animationDelay: '0.6s'}}>❄️</div>
+              <div className="snowflake" style={{left: '65%', animationDuration: '12s', animationDelay: '1.4s'}}>❄️</div>
+              <div className="snowflake" style={{left: '75%', animationDuration: '11s', animationDelay: '2.6s'}}>❄️</div>
+            </>
+          )}
+          <div className="w-full max-w-4xl">
+            <div className={`${t.cardBg} backdrop-blur-lg rounded-2xl shadow-2xl p-8 border-4 ${t.cardBorder} ${shake ? 'shake-animation' : ''}`}>
+              <h1 className={`${t.fontClass} text-5xl font-bold ${t.textPrimary} mb-8 text-center drop-shadow-lg`}>{t.guessingTitle}</h1>
+
+              <div className={`bg-gradient-to-r ${theme === 'western' ? 'from-amber-800/40 to-amber-900/40' : 'from-green-800/40 to-red-800/40'} rounded-xl p-6 mb-8 text-center border-2 ${theme === 'western' ? 'border-amber-600' : 'border-yellow-500'}`}>
+                <p className={`text-2xl ${t.textTertiary} mb-2`}>{t.receiverLabel}</p>
+                <p className={`${t.fontClass} text-6xl font-bold ${t.textPrimary} mb-4`}>{receiver?.label}</p>
+                <p className={`text-xl ${t.textTertiary} mb-2`}>🥃 Drikke</p>
+                <p className={`${t.fontClass} text-5xl font-bold ${t.textPrimary}`}>{shotType?.label}</p>
+              </div>
+
+              <div className="mb-6">
+                <p className={`text-2xl text-center ${t.textSecondary} mb-4`}>{t.guessPrompt}</p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                {guessingOptions.map(person => (
+                  <button
+                    key={person.id}
+                    onClick={() => handleGuess(person.id)}
+                    className={`${t.fontClass} bg-gradient-to-r ${t.buttonGradient} text-white font-bold py-6 px-6 rounded-lg text-2xl ${t.buttonHover} transition-all transform hover:scale-105 border-2 ${t.buttonBorder} shadow-lg`}
+                  >
+                    {t.buttonPrefix} {person.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className={`mt-6 text-center ${t.textSecondary} text-xl`}>
+              <p>{t.queueDisplay} {queue.length} {t.queueDisplayText}</p>
+            </div>
+          </div>
+        </>
+      );
+    }
+
+    ReactDOM.render(<App />, document.getElementById('root'));
+  </script>
+</body>
+</html>
